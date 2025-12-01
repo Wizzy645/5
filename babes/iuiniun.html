@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Heartbeats of Our Song</title>
+
+  <!-- p5.js and p5.sound -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.0/p5.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.0/addons/p5.sound.min.js"></script>
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: radial-gradient(circle at top, #7b2f9b 0, #120021 45%, #050008 100%);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #fbe9ff;
+    }
+    canvas {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+<script>
+  let song;
+  let fft;
+
+  let started = false;
+
+  let hearts = [];
+  let firstMessageShown = false;
+  let secondMessageShown = false;
+
+  const firstMessageTime = 20;  // seconds before "Happy 5 Months"
+  const secondMessageTime = 40; // seconds before final line
+
+  // Lyric style lines with timestamps
+  // Edit the text values to your own lines for her
+  // time is in seconds from the start of the song
+  const lyrics = [
+    { time: 4, text: "My Miss, it is just you and me here." },
+    { time: 12, text: "Every beat of this song feels like us." },
+    { time: 20, text: "You turn quiet moments into magic for me." },
+    { time: 30, text: "Five months in, I still choose you every day." },
+    { time: 40, text: "1 + 1 with you will always be home." }
+  ];
+
+  let currentLyricIndex = -1;
+
+  function preload() {
+    // Load your Naika song file
+    song = loadSound("naika.mp3");
+  }
+
+  function setup() {
+    createCanvas(windowWidth, windowHeight);
+    fft = new p5.FFT();
+
+    textAlign(CENTER, CENTER);
+
+    // Create background floating hearts (fewer on small screens for performance)
+    let numHearts = width < 600 ? 20 : 40;
+    for (let i = 0; i < numHearts; i++) {
+      hearts.push(makeFloatingHeart(true));
+    }
+  }
+
+  // Helper function for dynamic text size based on screen size
+  function getTextSize(baseSize) {
+    let scale = min(width, height) / 800; // Base on 800px min dimension
+    return max(baseSize * scale, 12); // Minimum 12px
+  }
+
+  function windowResized() {
+    resizeCanvas(windowWidth, windowHeight);
+  }
+
+  function draw() {
+    // Deep purple background with a soft overlay
+    background(10, 0, 24);
+    drawGradientGlow();
+
+    // Floating background hearts
+    drawFloatingHearts();
+
+    if (!started) {
+      drawIntroScreen();
+      return;
+    }
+
+    // Audio analysis
+    let spectrum = fft.analyze();
+    let bass = fft.getEnergy("bass");
+    let mid = fft.getEnergy("mid");
+
+    // Center heart that pulses with the beat
+    let size = map(bass, 0, 255, 80, min(width, height) * 0.25);
+    drawPulsingHeart(width / 2, height / 2, size);
+
+    // Subtle outer halo based on mid frequencies
+    let haloSize = map(mid, 0, 255, size * 1.1, size * 1.8);
+    noFill();
+    stroke(255, 180, 255, 80);
+    strokeWeight(2);
+    ellipse(width / 2, height / 2, haloSize, haloSize);
+
+    // Timed messages and lyrics
+    if (song && song.isPlaying()) {
+      let t = song.currentTime();
+
+      if (t > firstMessageTime) {
+        firstMessageShown = true;
+      }
+      if (t > secondMessageTime) {
+        secondMessageShown = true;
+      }
+
+      updateCurrentLyric(t);
+
+      if (firstMessageShown) {
+        drawFirstMessage(t);
+      }
+      if (secondMessageShown) {
+        drawSecondMessage(t);
+      }
+
+      drawLyricLine(t);
+    }
+  }
+
+  // Intro overlay before user starts the music
+  function drawIntroScreen() {
+    fill(0, 0, 0, 180);
+    rect(0, 0, width, height);
+
+    noStroke();
+    fill(255, 220, 255);
+    textSize(getTextSize(32));
+    text("Heartbeats of Our Song", width / 2, height / 2 - 40);
+
+    textSize(getTextSize(18));
+    text("Tap anywhere to begin our song", width / 2, height / 2 + 10);
+
+    textSize(getTextSize(14));
+    fill(240, 200, 255);
+    text("Turn on your sound. Then enjoy the hearts that move with our music.", width / 2, height / 2 + 40);
+  }
+
+  // Soft gradient glow behind everything
+  function drawGradientGlow() {
+    noStroke();
+    for (let r = max(width, height); r > 0; r -= 20) {
+      let alpha = map(r, 0, max(width, height), 120, 0);
+      fill(90, 0, 130, alpha);
+      ellipse(width / 2, height * 0.35, r * 1.2, r * 0.9);
+    }
+  }
+
+  // Heart function using parametric equation
+  function drawPulsingHeart(x, y, s) {
+    push();
+    translate(x, y);
+
+    // Soft glow
+    noStroke();
+    for (let i = 3; i >= 1; i--) {
+      let alpha = 40 * i;
+      let scale = s * (1 + i * 0.12);
+      fill(255, 160, 210, alpha);
+      drawHeartShape(scale * 0.08);
+    }
+
+    // Main heart
+    fill(255, 190, 240, 220);
+    drawHeartShape(s * 0.08);
+
+    pop();
+  }
+
+  function drawHeartShape(scaleFactor) {
+    beginShape();
+    for (let t = 0; t < TWO_PI; t += 0.02) {
+      let x = 16 * pow(sin(t), 3);
+      let y = 13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t);
+      vertex(x * scaleFactor, -y * scaleFactor);
+    }
+    endShape(CLOSE);
+  }
+
+  // Floating background hearts
+  function makeFloatingHeart(randomY) {
+    return {
+      x: random(width),
+      y: randomY ? random(height) : height + random(50, 200),
+      size: random(10, 28),
+      speed: random(0.3, 1.2),
+      alpha: random(80, 150)
+    };
+  }
+
+  function drawFloatingHearts() {
+    noStroke();
+    for (let h of hearts) {
+      h.y -= h.speed;
+      if (h.y < -50) {
+        h.x = random(width);
+        h.y = height + random(50, 200);
+        h.size = random(10, 28);
+        h.speed = random(0.3, 1.2);
+        h.alpha = random(80, 150);
+      }
+
+      push();
+      translate(h.x, h.y);
+      fill(230, 150, 255, h.alpha);
+      beginShape();
+      for (let t = 0; t < TWO_PI; t += 0.2) {
+        let x = 16 * pow(sin(t), 3);
+        let y = 13 * cos(2 * t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t);
+        vertex(16 * pow(sin(t), 3) * h.size * 0.02, -(13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t)) * h.size * 0.02);
+      }
+      endShape(CLOSE);
+      pop();
+    }
+  }
+
+  // Decide which lyric line should be active for the current time
+  function updateCurrentLyric(t) {
+    let index = -1;
+    for (let i = 0; i < lyrics.length; i++) {
+      if (t >= lyrics[i].time) {
+        index = i;
+      } else {
+        break;
+      }
+    }
+    currentLyricIndex = index;
+  }
+
+  // Draw the active lyric line with a smooth fade in and out
+  function drawLyricLine(t) {
+    if (currentLyricIndex < 0) return;
+
+    let l = lyrics[currentLyricIndex];
+    let nextTime = (currentLyricIndex < lyrics.length - 1)
+      ? lyrics[currentLyricIndex + 1].time
+      : l.time + 6;
+
+    let progress = constrain((t - l.time) / (nextTime - l.time), 0, 1);
+    let alpha;
+    if (progress < 0.2) {
+      alpha = map(progress, 0, 0.2, 0, 255);
+    } else if (progress > 0.8) {
+      alpha = map(progress, 0.8, 1, 255, 0);
+    } else {
+      alpha = 255;
+    }
+
+    // Slight drop shadow for the lyric text
+    let textY = height * 0.9;
+    textSize(getTextSize(22));
+    noStroke();
+
+    fill(10, 0, 24, alpha);
+    text(l.text, width / 2 + 2, textY + 2);
+
+    fill(255, 230, 255, alpha);
+    text(l.text, width / 2, textY);
+  }
+
+  // Main message: "Happy 5 Months, My Miss ❤"
+  function drawFirstMessage(t) {
+    let fade = constrain(map(t, firstMessageTime, firstMessageTime + 5, 0, 255), 0, 255);
+
+    let msg = "Happy 5 Months, My Miss ❤";
+
+    // Drop shadow
+    textSize(getTextSize(40));
+    noStroke();
+    fill(10, 0, 24, fade);
+    text(msg, width / 2 + 2, height * 0.78 + 2);
+
+    // Main text
+    fill(255, 230, 255, fade);
+    text(msg, width / 2, height * 0.78);
+  }
+
+  // Final line
+  function drawSecondMessage(t) {
+    let fade = constrain(map(t, secondMessageTime, secondMessageTime + 5, 0, 255), 0, 255);
+    let msg = "Every beat with you makes my heart sing.";
+
+    textSize(18);
+    noStroke();
+
+    fill(10, 0, 24, fade);
+    text(msg, width / 2 + 2, height * 0.86 + 2);
+
+    fill(250, 210, 255, fade);
+    text(msg, width / 2, height * 0.86);
+  }
+
+  // Start audio on click
+  function mousePressed() {
+    if (!started) {
+      userStartAudio();
+      song.play();
+      started = true;
+    }
+  }
+</script>
+</body>
+</html>
